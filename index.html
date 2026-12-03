@@ -3,90 +3,556 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Engineering Basis</title>
+<title>Engineering Basis · 判定车间</title>
 <link rel="stylesheet" href="assets/base.css">
+<style>
+  :root{
+    --d-bg:#070D18; --d-panel:#0F1B2E; --d-line:rgba(120,150,190,.22);
+    --d-text:#E8EFF9; --d-dim:#91A4BC;
+    --d-sans:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;
+    --d-mono:"JetBrains Mono","IBM Plex Mono",ui-monospace,Menlo,monospace;
+  }
+  html,body{height:100%;overflow:hidden;background:radial-gradient(circle at 50% 38%, #162945 0%, #0B1628 44%, #070D18 80%);color:var(--d-text)}
+  body{font:15px/1.7 var(--d-sans);-webkit-font-smoothing:antialiased}
+  #stage{position:fixed;inset:0;cursor:grab}
+  #stage canvas{display:block}
+  #stage.dragging{cursor:grabbing}
+  .labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+  .pl{
+    position:absolute;transform:translate(-50%,-50%);
+    width:clamp(142px,13.2vw,196px);text-align:center;
+    opacity:.94;transition:opacity .18s;
+  }
+  .pl .no{font:9.5px/1.4 var(--d-mono);letter-spacing:.16em;color:var(--accent,#91A4BC);white-space:nowrap}
+  .pl .tt{
+    margin-top:7px;font-size:clamp(15px,1.34vw,20px);line-height:1.3;font-weight:600;
+    color:#F7FAFF;text-shadow:0 2px 18px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.55);white-space:nowrap;
+  }
+  .pl .ss{margin-top:6px;font-size:clamp(10.5px,.86vw,12px);line-height:1.55;color:#AFC0D4;white-space:nowrap}
+  .pl .vv{margin-top:10px;font:8.5px/1.55 var(--d-mono);letter-spacing:.04em;display:flex;flex-wrap:wrap;justify-content:center;gap:1px 4px}
+  .pl .vv i{font-style:normal;white-space:nowrap}
+  .pl.dim{opacity:.45}
+
+  /* 顶栏 */
+  .topbar{
+    position:fixed;left:0;right:0;top:0;z-index:30;
+    display:flex;align-items:center;justify-content:space-between;gap:24px;
+    padding:16px 34px;
+    background:linear-gradient(180deg,rgba(7,13,24,.82),rgba(7,13,24,0));
+  }
+  .brand{display:flex;align-items:center;gap:9px;color:#F2F7FD;text-decoration:none;font:14px/1 var(--d-sans);font-weight:600;letter-spacing:-.01em}
+  .brand i{width:8px;height:8px;border-radius:50%;background:#D97757;display:block;flex:none;box-shadow:0 0 12px rgba(217,119,87,.55)}
+  .nav{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(10,18,30,.68);border:1px solid var(--d-line);backdrop-filter:blur(12px)}
+  .nav button{
+    font:12px/1 var(--d-sans);color:#9FB2C7;background:transparent;border:1px solid transparent;
+    border-radius:999px;padding:7px 13px;cursor:pointer;transition:.18s;white-space:nowrap;
+  }
+  .nav button:hover{color:#fff}
+  .nav button.on{color:#fff;background:rgba(217,119,87,.16);border-color:rgba(217,119,87,.45)}
+  .acts{display:flex;align-items:center;gap:10px}
+  .acts a{font:11.5px/1 var(--d-mono);color:#9FB2C7;text-decoration:none;letter-spacing:.08em}
+  .acts a:hover{color:#fff}
+  .btn-doc{
+    font:12.5px/1 var(--d-sans);color:#F4F8FD;background:rgba(217,119,87,.16);
+    border:1px solid rgba(217,119,87,.55);border-radius:999px;padding:8px 14px;cursor:pointer;backdrop-filter:blur(12px);
+  }
+  .btn-doc:hover{background:rgba(217,119,87,.26)}
+
+  /* 左侧主文案 */
+  .intro{position:fixed;left:44px;top:104px;z-index:20;max-width:560px;pointer-events:none}
+  .eyebrow{display:flex;align-items:baseline;gap:16px;padding-top:0;font:10.5px/1.4 var(--d-mono);letter-spacing:.16em;text-transform:uppercase;color:#D97757}
+  .eyebrow .r{color:#71869E;letter-spacing:.1em}
+  .intro h1{
+    font-family:var(--serif);font-weight:500;font-size:clamp(34px,3.6vw,48px);
+    line-height:1.2;letter-spacing:-.02em;margin:16px 0 14px;color:#F5F8FC;
+  }
+  .intro .lead{font-size:15.5px;line-height:1.8;color:#A9B9CB;max-width:510px;margin:0}
+  .stats{display:flex;gap:34px;margin-top:24px}
+  .stats div{display:flex;flex-direction:column;gap:5px}
+  .stats b{font:22px/1 var(--d-mono);font-weight:400;color:#F2F7FD}
+  .stats span{font:9.5px/1 var(--d-mono);letter-spacing:.14em;color:#6E839B;text-transform:uppercase}
+
+  /* 底部案例条 */
+  .dock{
+    position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:25;
+    width:min(760px,calc(100vw - 48px));
+    display:flex;align-items:center;gap:16px;
+    padding:12px 16px 12px 20px;
+    background:rgba(10,18,30,.78);border:1px solid var(--d-line);border-radius:14px;
+    backdrop-filter:blur(14px);
+  }
+  .dock .no{font:9.5px/1 var(--d-mono);letter-spacing:.13em;color:#8398AF;white-space:nowrap}
+  .dock .txt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+  .dock .t{font-size:14px;font-weight:600;color:#EEF5FD;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dock .s{font-size:11px;color:#8FA3BA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dock .open{
+    font:10.5px/1 var(--d-mono);letter-spacing:.08em;color:#F0B9A6;text-decoration:none;
+    border:1px solid rgba(217,119,87,.45);border-radius:999px;padding:9px 13px;white-space:nowrap;
+    visibility:hidden;
+  }
+  .dock .open.on{visibility:visible}
+
+  /* 文档视图：整页抽屉，保留原站排版 */
+  .doc-sheet{
+    position:fixed;inset:0;z-index:80;display:none;overflow:auto;
+    background:var(--bg,#FAF9F5);color:var(--ink,#141413);
+    font:16.5px/1.72 var(--sans,sans-serif);
+  }
+  .doc-sheet .sheet-head{
+    position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:20px;
+    padding:15px 40px;background:rgba(250,249,245,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line,#E8E6DC);
+  }
+  .doc-sheet .sheet-head .brand{color:var(--ink,#141413);font-weight:600;text-decoration:none;display:flex;align-items:center;gap:9px;font-size:14px}
+  .doc-sheet .sheet-head .brand i{background:#D97757;box-shadow:none}
+  .doc-sheet .sheet-head .meta{font:10.5px/1 var(--mono,monospace);letter-spacing:.12em;color:var(--ink-3,#87867F);text-transform:uppercase}
+  .doc-sheet .sheet-head .close{
+    font:12px/1 var(--sans,sans-serif);color:var(--ink,#141413);background:transparent;
+    border:1px solid var(--line-2,#D1CFC5);border-radius:8px;padding:9px 14px;cursor:pointer;
+  }
+  .doc-sheet .sheet-head .close:hover{border-color:var(--ink-2,#5E5D59)}
+  .doc-sheet .wrap{padding-top:34px}
+  .doc-sheet h2{scroll-margin-top:86px}
+
+  @media (max-width:1400px) and (min-width:1000px){
+    .stats{position:fixed;right:34px;top:100px;margin:0;gap:26px}
+    .stats b{font-size:19px}
+  }
+  @media (max-width:1100px){
+    .intro{left:26px;top:92px;max-width:440px}
+    .intro h1{font-size:34px}
+    .intro .lead{font-size:14px}
+  }
+  @media (max-width:760px){
+    .topbar{padding:14px 18px}
+    .nav{display:none}
+    .acts a{display:none}
+    .intro{left:20px;right:20px;top:82px;max-width:none}
+    .intro h1{font-size:30px;margin:12px 0 10px}
+    .intro .lead{font-size:13px;line-height:1.7}
+    .stats{gap:22px;margin-top:16px}
+    .stats b{font-size:18px}
+    .dock{bottom:12px;width:calc(100vw - 24px);padding:10px 12px}
+    .dock .s{display:none}
+    .doc-sheet .sheet-head{padding:10px 16px;gap:10px}
+    .doc-sheet .sheet-head .meta{display:none}
+    .doc-sheet .sheet-head .brand{font-size:12.5px;white-space:nowrap}
+    .doc-sheet .sheet-head .close{font-size:11.5px;padding:8px 10px;white-space:nowrap}
+    .doc-sheet .wrap{padding-left:20px;padding-right:20px}
+  }
+</style>
 </head>
 <body>
 
-<header class="top">
-  <div class="inner">
-    <a class="brand" href="index.html"><i></i>Engineering Basis</a>
-    <nav>
-      <a href="#cases">案例</a>
-      <a href="#structure">结构</a>
-      <a href="#rule">判定形态</a>
-      <a href="https://github.com/siYuanJun/engineering-basis">GitHub</a>
-    </nav>
+<div id="stage"></div>
+<div class="labels" id="labels" aria-hidden="true"></div>
+
+<header class="topbar">
+  <a class="brand" href="./"><i></i>Engineering Basis</a>
+  <nav class="nav" aria-label="页面导航">
+    <button data-doc="cases" class="on">案例</button>
+    <button data-doc="structure">结构</button>
+    <button data-doc="rule">判定形态</button>
+  </nav>
+  <div class="acts">
+    <a href="https://github.com/siYuanJun/engineering-basis" target="_blank" rel="noopener">GITHUB ↗</a>
+    <button class="btn-doc" id="openDoc">文档视图</button>
   </div>
 </header>
 
-<main class="wrap">
-
-  <div class="eyebrow">
-    <span>判定口索引</span>
-    <span class="r">5 CASES · 15 VERDICTS</span>
-  </div>
-
+<section class="intro">
+  <div class="eyebrow"><span>判定口索引</span><span class="r">5 CASES · 15 VERDICTS</span></div>
   <h1>把判定写下来</h1>
   <p class="lead">合入、发版、评审各有判定口：这段改动能不能合、这个版本能不能发、这条意见该不该提。判据写成可执行规则，同一份输入换个人来判，结论一样。</p>
-
-  <div class="actions">
-    <a class="btn" href="#cases">查看五个案例</a>
-    <a class="btn ghost" href="https://github.com/siYuanJun/engineering-basis">仓库地址</a>
+  <div class="stats">
+    <div><b>5</b><span>案例</span></div>
+    <div><b>15</b><span>判定</span></div>
+    <div><b>5</b><span>可跑切片</span></div>
+    <div><b>0</b><span>依赖</span></div>
   </div>
+</section>
 
-  <dl class="figures">
-    <div><dt>案例</dt><dd>5</dd></div>
-    <div><dt>判定</dt><dd>15</dd></div>
-    <div><dt>可跑切片</dt><dd>5</dd></div>
-    <div><dt>依赖</dt><dd>0</dd></div>
-  </dl>
+<div class="dock" id="dock">
+  <span class="no" id="dockNo">CASE WALL</span>
+  <span class="txt"><span class="t" id="dockT">五个判定口</span><span class="s" id="dockS">拖拽旋转 · 悬停查看 · 点击卡片进入案例</span></span>
+  <a class="open" id="dockOpen" href="cases/review-loop.html">打开案例 →</a>
+</div>
 
-  <h2 id="cases"><span class="n">01</span>案例</h2>
-
-  <div class="cases3d">
-    <iframe src="viz/cases-stage.html" title="五个工程判定案例的 3D 案例墙" loading="lazy"></iframe>
-    <p class="cases3d-note">五张卡片对应五个判定口，编号 01–05，灯色对应结论。拖拽旋转，点击卡片进入案例页。</p>
+<!-- 文档视图 -->
+<div class="doc-sheet" id="docSheet" role="dialog" aria-modal="true" aria-label="文档视图">
+  <div class="sheet-head">
+    <a class="brand" href="./"><i></i>Engineering Basis</a>
+    <span class="meta">DOCUMENT VIEW · 判定口索引</span>
+    <button class="close" id="closeDoc">返回 3D 车间 ×</button>
   </div>
+  <main class="wrap">
 
-  <div class="list cases-mobile">
-    <a href="cases/review-loop.html">
-      <span><span class="t">合入前审查</span><span class="sub">这条改动能不能合。缺陷、影响面、安全三类判据，三态结论。</span></span>
-      <span class="v"><span class="block">BLOCK</span> · <span class="pass">APPROVE</span> · <span class="warn">ESCALATE</span></span>
-    </a>
-    <a href="cases/release-loop.html">
-      <span><span class="t">发版闸门</span><span class="sub">这个版本能不能发。契约快照比对，字段改名、端点删除即阻断。</span></span>
-      <span class="v"><span class="block">BLOCK</span> · <span class="pass">PASS</span></span>
-    </a>
-    <a href="cases/bug-loop.html">
-      <span><span class="t">缺陷闭环</span><span class="sub">改完算不算完。代码类归因可落，需求类归因人拍板，关闭交给提报人。</span></span>
-      <span class="v"><span class="pass">RESOLVE</span> · <span class="warn">HOLD</span> · <span class="block">HANDOFF</span></span>
-    </a>
-    <a href="cases/prd-gap-loop.html">
-      <span><span class="t">需求核对</span><span class="sub">做的是不是写的那件事。逐条对成台账，自签自验、冲突不决策都判失败。</span></span>
-      <span class="v"><span class="pass">PASS</span> · <span class="block">FAIL</span></span>
-    </a>
-    <a href="cases/stage-spec.html">
-      <span><span class="t">交付表达</span><span class="sub">复杂结构怎么讲清。层数、职责、流程先过校验，再生成可拆层的舞台。</span></span>
-      <span class="v"><span class="pass">PASS</span> · <span class="warn">WARN</span> · <span class="block">FAIL</span></span>
-    </a>
-  </div>
+    <div class="eyebrow">
+      <span>判定口索引</span>
+      <span class="r">5 CASES · 15 VERDICTS</span>
+    </div>
 
-  <h2 id="structure"><span class="n">02</span>结构</h2>
+    <h1>把判定写下来</h1>
+    <p class="lead">合入、发版、评审各有判定口：这段改动能不能合、这个版本能不能发、这条意见该不该提。判据写成可执行规则，同一份输入换个人来判，结论一样。</p>
+
+    <dl class="figures">
+      <div><dt>案例</dt><dd>5</dd></div>
+      <div><dt>判定</dt><dd>15</dd></div>
+      <div><dt>可跑切片</dt><dd>5</dd></div>
+      <div><dt>依赖</dt><dd>0</dd></div>
+    </dl>
+
+    <h2 id="cases"><span class="n">01</span>案例</h2>
+
+    <div class="list">
+      <a href="cases/review-loop.html">
+        <span><span class="t">合入前审查</span><span class="sub">这条改动能不能合。缺陷、影响面、安全三类判据，三态结论。</span></span>
+        <span class="v"><span class="block">BLOCK</span> · <span class="pass">APPROVE</span> · <span class="warn">ESCALATE</span></span>
+      </a>
+      <a href="cases/release-loop.html">
+        <span><span class="t">发版闸门</span><span class="sub">这个版本能不能发。契约快照比对，字段改名、端点删除即阻断。</span></span>
+        <span class="v"><span class="block">BLOCK</span> · <span class="pass">PASS</span></span>
+      </a>
+      <a href="cases/bug-loop.html">
+        <span><span class="t">缺陷闭环</span><span class="sub">改完算不算完。代码类归因可落，需求类归因人拍板，关闭交给提报人。</span></span>
+        <span class="v"><span class="pass">RESOLVE</span> · <span class="warn">HOLD</span> · <span class="block">HANDOFF</span></span>
+      </a>
+      <a href="cases/prd-gap-loop.html">
+        <span><span class="t">需求核对</span><span class="sub">做的是不是写的那件事。逐条对成台账，自签自验、冲突不决策都判失败。</span></span>
+        <span class="v"><span class="pass">PASS</span> · <span class="block">FAIL</span></span>
+      </a>
+      <a href="cases/stage-spec.html">
+        <span><span class="t">交付表达</span><span class="sub">复杂结构怎么讲清。层数、职责、流程先过校验，再生成可拆层的舞台。</span></span>
+        <span class="v"><span class="pass">PASS</span> · <span class="warn">WARN</span> · <span class="block">FAIL</span></span>
+      </a>
+    </div>
+
+    <h2 id="structure"><span class="n">02</span>结构</h2>
 
 <pre class="tree">cases/     案例页：问题、判定样例、口径与边界
 demos/     最小切片，clone 后一条命令跑出页面上的结论
 method/    设计缘由：结论形态、复核方式、停止条件
 index.md   私有工程的名字与职责，实现不在这里</pre>
 
-  <h2 id="rule"><span class="n">03</span>判定形态</h2>
+    <h2 id="rule"><span class="n">03</span>判定形态</h2>
 
-  <p class="quote">结论有固定形态，不出现“基本可以”“再看看”。每条结论能被另一个人重放：位置、主张、证据、复核方式，缺一项不成立。</p>
+    <p class="quote">结论有固定形态，不出现“基本可以”“再看看”。每条结论能被另一个人重放：位置、主张、证据、复核方式，缺一项不成立。</p>
 
-  <footer>
-    公开的是判定切片；完整工程（台账、指标、交接单、发版报告）在私有仓。样例为构造输入，用于复现判定。
-  </footer>
+    <footer>
+      公开的是判定切片；完整工程（台账、指标、交接单、发版报告）在私有仓。样例为构造输入，用于复现判定。
+    </footer>
 
-</main>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from './viz/three.module.min.js';
+
+const CASES = [
+  {id:'01', code:'REVIEW', title:'合入前审查', sub:'这条改动能不能合', verdicts:[['BLOCK','#FF6B5A'],['APPROVE','#3DDC97'],['ESCALATE','#FFC15E']], color:'#FF6B5A', href:'cases/review-loop.html', open:'缺陷、影响面、安全三类判据，三态结论。'},
+  {id:'02', code:'RELEASE', title:'发版闸门', sub:'这个版本能不能发', verdicts:[['BLOCK','#FF6B5A'],['PASS','#3DDC97']], color:'#FFC15E', href:'cases/release-loop.html', open:'契约快照比对，字段改名、端点删除即阻断。'},
+  {id:'03', code:'BUG', title:'缺陷闭环', sub:'改完算不算完', verdicts:[['RESOLVE','#3DDC97'],['HOLD','#FFC15E'],['HANDOFF','#FF6B5A']], color:'#3DDC97', href:'cases/bug-loop.html', open:'代码类归因可落，需求类归因人拍板，关闭交给提报人。'},
+  {id:'04', code:'PRD', title:'需求核对', sub:'做的是不是写的那件事', verdicts:[['PASS','#3DDC97'],['FAIL','#FF6B5A']], color:'#6FA8FF', href:'cases/prd-gap-loop.html', open:'逐条对成台账，自签自验、冲突不决策都判失败。'},
+  {id:'05', code:'STAGE', title:'交付表达', sub:'复杂结构怎么讲清', verdicts:[['PASS','#3DDC97'],['WARN','#FFC15E'],['FAIL','#FF6B5A']], color:'#B08CFF', href:'cases/stage-spec.html', open:'层数、职责、流程先过校验，再生成可拆层的舞台。'}
+];
+
+const stageEl = document.getElementById('stage');
+const labelBox = document.getElementById('labels');
+const dockNo = document.getElementById('dockNo');
+const dockT = document.getElementById('dockT');
+const dockS = document.getElementById('dockS');
+const dockOpen = document.getElementById('dockOpen');
+const sheet = document.getElementById('docSheet');
+let docOpen = false;
+
+/* ---------- 文档视图 ---------- */
+function openDoc(anchor){
+  docOpen = true;
+  sheet.style.display = 'block';
+  if(anchor){
+    requestAnimationFrame(() => {
+      const el = document.getElementById(anchor);
+      if(el) el.scrollIntoView({block:'start'});
+    });
+  }
+}
+function closeDoc(){
+  docOpen = false;
+  sheet.style.display = 'none';
+  if(location.hash) history.replaceState(null, '', location.pathname);
+}
+document.getElementById('openDoc').addEventListener('click', () => openDoc());
+document.getElementById('closeDoc').addEventListener('click', closeDoc);
+document.querySelectorAll('.nav [data-doc]').forEach(btn => {
+  btn.addEventListener('click', () => openDoc(btn.dataset.doc));
+});
+addEventListener('keydown', e => { if(e.key === 'Escape' && docOpen) closeDoc(); });
+
+/* 深链：案例页跳回 index.html#cases 时直接落在文档视图 */
+const deep = ['cases','structure','rule','doc'].includes(location.hash.replace('#',''));
+if(deep) openDoc(location.hash.replace('#','') || 'cases');
+/* 手机默认文档视图，避免五张卡片挤在一屏 */
+if(!deep && matchMedia('(max-width:760px)').matches) openDoc();
+
+/* ---------- 3D 场景 ---------- */
+let renderer;
+try{
+  renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+}catch(e){ renderer = null; }
+
+if(renderer){
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setClearColor(0x000000, 0);
+  stageEl.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = null;
+  scene.fog = new THREE.FogExp2(0x070D18, 0.028);
+
+  const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 240);
+  const target = new THREE.Vector3(0, 3.55, -0.4);
+  let camZ = 17;
+
+  scene.add(new THREE.HemisphereLight(0xA8C0E0, 0x0A1220, 1.0));
+  const key = new THREE.DirectionalLight(0xFFFFFF, 1.4);
+  key.position.set(6, 16, 12);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x6FA8FF, .75);
+  rim.position.set(-8, 7, -10);
+  scene.add(rim);
+  const warm = new THREE.PointLight(0xD97757, 1.4, 22);
+  warm.position.set(-4, 7, 6);
+  scene.add(warm);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 46),
+    new THREE.MeshStandardMaterial({color:0x0A1424, roughness:.6, metalness:.34})
+  );
+  floor.rotation.x = -Math.PI/2; floor.position.y = -0.02;
+  scene.add(floor);
+
+  const grid = new THREE.GridHelper(72, 72, 0x20405F, 0x122338);
+  grid.material.transparent = true; grid.material.opacity = 0.36;
+  grid.position.y = 0.005;
+  scene.add(grid);
+
+  /* 地面两道弧线，形成“车间半径” */
+  [10.8, 15.2].forEach((r, i) => {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(r - .03, r + .03, 120, 1, Math.PI * 1.08, Math.PI * .84),
+      new THREE.MeshBasicMaterial({color: i ? 0x2E5378 : 0xD97757, transparent:true, opacity: i ? .22 : .30})
+    );
+    ring.rotation.x = -Math.PI/2; ring.position.y = 0.012;
+    scene.add(ring);
+  });
+
+  /* 空气颗粒 */
+  const N = 220;
+  const pos = new Float32Array(N * 3);
+  for(let i=0;i<N;i++){
+    pos[i*3] = (Math.random() - .5) * 38;
+    pos[i*3+1] = Math.random() * 9 + .4;
+    pos[i*3+2] = (Math.random() - .5) * 24;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({color:0x6E93B8, size:.022, transparent:true, opacity:.45, depthWrite:false}));
+  scene.add(dust);
+
+  /* 卡片 */
+  const gallery = new THREE.Group();
+  scene.add(gallery);
+  const panels = [];
+  const SPAN = 4.0;
+  const bodyGeo = new THREE.BoxGeometry(3.1, 4.3, 0.12);
+  const edgeMat = new THREE.LineBasicMaterial({color:0x3A5C84, transparent:true, opacity:.46});
+
+  const glassTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createLinearGradient(0,0,0,512);
+    g.addColorStop(0,'#0C1D30'); g.addColorStop(.42,'#071322'); g.addColorStop(1,'#040C16');
+    ctx.fillStyle = g; ctx.fillRect(0,0,256,512);
+    const sheen = ctx.createLinearGradient(0,0,256,512);
+    sheen.addColorStop(0,'rgba(255,255,255,.06)'); sheen.addColorStop(.5,'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen; ctx.fillRect(0,0,256,512);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+  })();
+
+  CASES.forEach((c, i) => {
+    const x = (i - 2) * SPAN;
+    const z = -Math.abs(x) * 0.5;
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = -x * 0.058;
+    g.userData = {case:c, index:i, baseZ:z};
+
+    const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({
+      color:0x101D31, roughness:.34, metalness:.42, emissive:0x060D18, emissiveIntensity:.8
+    }));
+    body.position.y = 2.15; body.userData.panel = g; g.add(body); panels.push(body);
+
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(bodyGeo), edgeMat);
+    edges.position.y = 2.15; g.add(edges);
+
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.88, 4.08), new THREE.MeshBasicMaterial({map:glassTex}));
+    glass.position.set(0, 2.15, 0.071); g.add(glass);
+
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.035, 3.7, 0.022), new THREE.MeshBasicMaterial({color:new THREE.Color(c.color)}));
+    bar.position.set(-1.36, 2.15, 0.086); g.add(bar);
+
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.07, 0.42), new THREE.MeshStandardMaterial({color:0x0A1424, roughness:.5, metalness:.4}));
+    plinth.position.set(0, 0.035, 0.08); g.add(plinth);
+
+    c.verdicts.forEach((v, k) => {
+      const lum = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 16), new THREE.MeshBasicMaterial({color:new THREE.Color(v[1])}));
+      lum.position.set(-1.13 + k * 0.16, 0.42, 0.09); g.add(lum);
+    });
+
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.6), new THREE.MeshBasicMaterial({color:new THREE.Color(c.color), transparent:true, opacity:.05, depthWrite:false}));
+    glow.rotation.x = -Math.PI/2; glow.position.set(0, 0.012, 0.6); g.add(glow);
+
+    gallery.add(g);
+
+    const el = document.createElement('div');
+    el.className = 'pl';
+    el.style.setProperty('--accent', c.color);
+    el.innerHTML =
+      `<div class="no">CASE ${c.id} · ${c.code}</div>` +
+      `<div class="tt">${c.title}</div>` +
+      `<div class="ss">${c.sub}</div>` +
+      `<div class="vv">${c.verdicts.map(v=>`<i style="color:${v[1]}">${v[0]}</i>`).join('')}</div>`;
+    labelBox.appendChild(el);
+    g.userData.label = el;
+  });
+
+  const anchorLocal = new THREE.Vector3(0, 2.45, 0.12);
+
+  function resize(){
+    const aspect = innerWidth / innerHeight;
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = aspect;
+    const vFov = 45 * Math.PI / 180;
+    const hFov = 2 * Math.atan(Math.tan(vFov/2) * aspect);
+    camZ = Math.max(14.5, (9.7 / Math.tan(hFov/2)) * 1.02);
+    camera.position.set(0, 5.9, camZ);
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  addEventListener('resize', resize);
+
+  /* 交互 */
+  const ray = new THREE.Raycaster();
+  const pointer = new THREE.Vector2(10, 10);
+  let hovered = null, dragging = false, dragStartX = 0, dragStartRot = 0;
+  let pointerX = 0, downX = 0, downY = 0, downAt = 0;
+
+  function setHover(g){
+    if(hovered === g) return;
+    hovered = g;
+    gallery.children.forEach(p => p.userData.label.classList.toggle('dim', !!g && p !== g));
+    if(g){
+      const c = g.userData.case;
+      dockNo.textContent = `CASE ${c.id} · ${c.code}`;
+      dockT.textContent = c.title;
+      dockS.textContent = c.open;
+      dockOpen.href = c.href;
+      dockOpen.classList.add('on');
+    }else{
+      dockNo.textContent = 'CASE WALL';
+      dockT.textContent = '五个判定口';
+      dockS.textContent = '拖拽旋转 · 悬停查看 · 点击卡片进入案例';
+      dockOpen.classList.remove('on');
+    }
+    renderer.domElement.style.cursor = g ? 'pointer' : 'grab';
+  }
+
+  function toScene(e){
+    const r = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  }
+  function pick(){
+    ray.setFromCamera(pointer, camera);
+    const hits = ray.intersectObjects(panels, false);
+    return hits.length ? hits[0].object.userData.panel : null;
+  }
+
+  addEventListener('pointermove', e => {
+    toScene(e);
+    pointerX = (e.clientX / innerWidth) * 2 - 1;
+    if(dragging){
+      const dx = e.clientX - dragStartX;
+      gallery.rotation.y = Math.max(-.12, Math.min(.12, dragStartRot + dx * .0009));
+    }else if(!docOpen){
+      setHover(pick());
+    }
+  });
+
+  addEventListener('pointerdown', e => {
+    if(docOpen) return;
+    dragging = true;
+    dragStartX = e.clientX; dragStartRot = gallery.rotation.y;
+    downX = e.clientX; downY = e.clientY; downAt = performance.now();
+    stageEl.classList.add('dragging');
+  });
+
+  addEventListener('pointerup', e => {
+    if(!dragging) return;
+    const moved = Math.hypot(e.clientX - downX, e.clientY - downY) > 8;
+    dragging = false;
+    stageEl.classList.remove('dragging');
+    toScene(e);
+    const g = pick();
+    if(g && !moved && performance.now() - downAt < 700){
+      window.location.href = g.userData.case.href;
+    }
+  });
+
+  document.addEventListener('pointerleave', () => { if(!docOpen) setHover(null); });
+
+  addEventListener('keydown', e => {
+    if(docOpen) return;
+    if(e.key === 'ArrowLeft') gallery.rotation.y = Math.max(-.12, gallery.rotation.y - .04);
+    if(e.key === 'ArrowRight') gallery.rotation.y = Math.min(.12, gallery.rotation.y + .04);
+  });
+
+  /* 渲染 */
+  const v3 = new THREE.Vector3();
+  const clock = new THREE.Clock();
+  function frame(){
+    const t = clock.getElapsedTime();
+    if(!docOpen){
+      if(!dragging){
+        const drift = Math.sin(t*.12)*.01 + pointerX*.018;
+        gallery.rotation.y += (drift - gallery.rotation.y) * .03;
+      }
+      gallery.children.forEach((g, i) => {
+        const targetZ = g.userData.baseZ + Math.sin(t*.5 + i*1.1)*.012;
+        g.position.z += (targetZ - g.position.z) * .08;
+        const s = hovered === g ? 1.02 : 1;
+        g.scale.x += (s - g.scale.x) * .08;
+        g.scale.y += (s - g.scale.y) * .08;
+        g.scale.z += (s - g.scale.z) * .08;
+
+        v3.copy(anchorLocal).applyMatrix4(g.matrixWorld).project(camera);
+        const sx = (v3.x*.5 + .5) * innerWidth;
+        const sy = (-v3.y*.5 + .5) * innerHeight;
+        g.userData.label.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+        g.userData.label.style.visibility = (v3.z > -1 && v3.z < 1) ? 'visible' : 'hidden';
+      });
+      dust.rotation.y = t * .015;
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(frame);
+  }
+  gallery.updateMatrixWorld(true);
+  frame();
+}else{
+  openDoc('cases');
+}
+</script>
 </body>
 </html>
