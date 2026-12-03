@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>五个判定口 · 3D 案例墙</title>
+<style>
+  :root{
+    --bg:#070D18; --panel:#0F1B2E; --line:rgba(120,150,190,.22);
+    --text:#E8EFF9; --dim:#91A4BC; --hi:#D97757;
+    --font:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"JetBrains Mono","IBM Plex Mono",ui-monospace,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 34%, #162945 0%, #0B1628 42%, #070D18 78%);color:var(--text);font-family:var(--font)}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;cursor:grab}
+  canvas.dragging{cursor:grabbing}
+  canvas.hovering{cursor:pointer}
+
+  .labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+  .pl{
+    position:absolute;transform:translate(-50%,-50%);
+    width:clamp(132px,13.2vw,190px);
+    text-align:center;opacity:.92;transition:opacity .18s;
+  }
+  .pl .no{
+    font:9.5px/1.4 var(--mono);letter-spacing:.16em;color:var(--accent,#91A4BC);
+    text-transform:uppercase;white-space:nowrap;
+  }
+  .pl .tt{
+    margin-top:7px;font-size:clamp(15px,1.32vw,19px);line-height:1.3;font-weight:600;
+    letter-spacing:-.01em;color:#F7FAFF;text-shadow:0 2px 18px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.55);
+    white-space:nowrap;
+  }
+  .pl .ss{
+    margin-top:6px;font-size:clamp(10.5px,.86vw,12px);line-height:1.55;color:#AFC0D4;
+    white-space:nowrap;
+  }
+  .pl .vv{
+    margin-top:10px;font:8.5px/1.55 var(--mono);letter-spacing:.04em;
+    display:flex;flex-wrap:wrap;justify-content:center;gap:1px 4px;
+  }
+  .pl .vv i{font-style:normal;white-space:nowrap}
+  .pl .vv .sp{color:#5F7895}
+  .pl.dim{opacity:.5}
+
+  .hud{position:fixed;inset:0;pointer-events:none}
+  .hud .brand{
+    position:absolute;left:22px;top:20px;
+    font:10px/1.6 var(--mono);letter-spacing:.18em;color:#8FA5BE;text-transform:uppercase;
+  }
+  .hud .brand b{color:#E8EFF9;font-weight:500;letter-spacing:.12em}
+  .hud .hint{
+    position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
+    font:10.5px/1.4 var(--mono);letter-spacing:.1em;color:#8195AE;white-space:nowrap;
+  }
+  .hud .open{
+    position:absolute;right:22px;bottom:16px;
+    font:10.5px/1.4 var(--mono);letter-spacing:.1em;color:#D9A08A;
+    opacity:0;transition:opacity .18s;
+  }
+  .hud .open.on{opacity:1}
+
+  .fallback{
+    position:fixed;inset:0;display:none;padding:40px;background:var(--bg);
+    overflow:auto;
+  }
+  .fallback h2{font-size:18px;margin:0 0 14px}
+  .fallback a{
+    display:block;padding:12px 0;border-bottom:1px solid var(--line);
+    color:var(--text);text-decoration:none;font-size:14px;
+  }
+  .fallback a span{color:var(--dim);font-family:var(--mono);font-size:10px;margin-left:8px}
+  .sr{
+    position:absolute;width:1px;height:1px;overflow:hidden;
+    clip:rect(0 0 0 0);white-space:nowrap;
+  }
+</style>
+<noscript><style>#stage,.hud,.labels{display:none}.fallback{display:block}</style></noscript>
+</head>
+<body>
+<div id="stage"></div>
+<div class="labels" id="labels" aria-hidden="true"></div>
+<div class="hud">
+  <div class="brand"><b>CASE WALL</b> · 5 个判定口</div>
+  <div class="hint" id="hint">拖拽旋转 · 点击卡片进入案例</div>
+  <div class="open" id="openHint">打开案例 →</div>
+</div>
+<nav class="sr" id="srnav" aria-label="案例索引"></nav>
+<div class="fallback" id="fallback">
+  <h2>五个判定案例</h2>
+  <div id="fallbackList"></div>
+</div>
+
+<script type="module">
+import * as THREE from './three.module.min.js';
+
+const CASES = [
+  {id:'01', code:'REVIEW', title:'合入前审查', sub:'这条改动能不能合', verdicts:[['BLOCK','#FF6B5A'],['APPROVE','#3DDC97'],['ESCALATE','#FFC15E']], color:'#FF6B5A', href:'../cases/review-loop.html', open:'缺陷、影响面、安全三类判据，三态结论。'},
+  {id:'02', code:'RELEASE', title:'发版闸门', sub:'这个版本能不能发', verdicts:[['BLOCK','#FF6B5A'],['PASS','#3DDC97']], color:'#FFC15E', href:'../cases/release-loop.html', open:'契约快照比对，字段改名、端点删除即阻断。'},
+  {id:'03', code:'BUG', title:'缺陷闭环', sub:'改完算不算完', verdicts:[['RESOLVE','#3DDC97'],['HOLD','#FFC15E'],['HANDOFF','#FF6B5A']], color:'#3DDC97', href:'../cases/bug-loop.html', open:'代码类归因可落，需求类归因人拍板，关闭交给提报人。'},
+  {id:'04', code:'PRD', title:'需求核对', sub:'做的是不是写的那件事', verdicts:[['PASS','#3DDC97'],['FAIL','#FF6B5A']], color:'#6FA8FF', href:'../cases/prd-gap-loop.html', open:'逐条对成台账，自签自验、冲突不决策都判失败。'},
+  {id:'05', code:'STAGE', title:'交付表达', sub:'复杂结构怎么讲清', verdicts:[['PASS','#3DDC97'],['WARN','#FFC15E'],['FAIL','#FF6B5A']], color:'#B08CFF', href:'../cases/stage-spec.html', open:'层数、职责、流程先过校验，再生成可拆层的舞台。'}
+];
+
+const stage = document.getElementById('stage');
+const labelBox = document.getElementById('labels');
+const openHint = document.getElementById('openHint');
+const hint = document.getElementById('hint');
+
+/* ---------- fallback: WebGL 不可用 / 渲染失败 ---------- */
+function showFallback(){
+  document.getElementById('fallback').style.display = 'block';
+  const list = document.getElementById('fallbackList');
+  list.innerHTML = CASES.map(c =>
+    `<a href="${c.href}" target="_top">CASE ${c.id} · ${c.title}<span>${c.verdicts.map(v=>v[0]).join(' · ')}</span></a>`
+  ).join('');
+  stage.style.display = 'none';
+  labelBox.style.display = 'none';
+}
+document.getElementById('srnav').innerHTML = CASES.map(c =>
+  `<a href="${c.href}" target="_top">CASE ${c.id} ${c.title}：${c.verdicts.map(v=>v[0]).join('、')}</a>`
+).join('');
+
+let renderer;
+try{
+  renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+}catch(e){
+  showFallback();
+}
+if(renderer){
+  init(renderer);
+}
+
+function init(renderer){
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setClearColor(0x000000, 0);
+  stage.appendChild(renderer.domElement);
+
+
+  /* 面板玻璃渐变（纯色，不含文字） */
+  function makeGlassTexture(){
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, '#0C1D30'); g.addColorStop(.42, '#071322'); g.addColorStop(1, '#040C16');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 512);
+    const sheen = ctx.createLinearGradient(0, 0, 256, 512);
+    sheen.addColorStop(0, 'rgba(255,255,255,.07)'); sheen.addColorStop(.45, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen; ctx.fillRect(0, 0, 256, 512);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  const glassTex = makeGlassTexture();
+
+
+  const scene = new THREE.Scene();
+  scene.background = null;
+  scene.fog = new THREE.FogExp2(0x070D18, 0.030);
+
+  const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.1, 200);
+  const target = new THREE.Vector3(0, 2.25, -0.4);
+  let camZ = 16;
+
+  scene.add(new THREE.HemisphereLight(0xA8C0E0, 0x0A1220, 1.05));
+  const key = new THREE.DirectionalLight(0xFFFFFF, 1.45);
+  key.position.set(6, 12, 10);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x6FA8FF, .7);
+  rim.position.set(-8, 6, -10);
+  scene.add(rim);
+
+  /* 地面 */
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(70, 40),
+    new THREE.MeshStandardMaterial({color:0x0B1526, roughness:.62, metalness:.3})
+  );
+  floor.rotation.x = -Math.PI/2;
+  floor.position.y = -0.01;
+  scene.add(floor);
+
+  const grid = new THREE.GridHelper(60, 60, 0x23405F, 0x14263B);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.32;
+  scene.add(grid);
+
+  /* 弧面展台 */
+  const gallery = new THREE.Group();
+  scene.add(gallery);
+  const panels = [];
+  const SPAN = 4.0;
+
+  const edgeMat = new THREE.LineBasicMaterial({color:0x3A5C84, transparent:true, opacity:.42});
+  const bodyGeo = new THREE.BoxGeometry(3.1, 4.3, 0.12);
+
+  CASES.forEach((c, i) => {
+    const x = (i - 2) * SPAN;
+    const z = -Math.abs(x) * 0.5;
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = -x * 0.058;
+    g.userData = {case:c, index:i, baseZ:z, hover:0};
+
+    const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({
+      color:0x101D31, roughness:.34, metalness:.42, emissive:0x060D18, emissiveIntensity:.8
+    }));
+    body.position.y = 2.15;
+    body.userData.panel = g;
+    g.add(body);
+    panels.push(body);
+
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(bodyGeo), edgeMat);
+    edges.position.y = 2.15;
+    g.add(edges);
+
+    /* 正面玻璃层 */
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.88, 4.08),
+      new THREE.MeshBasicMaterial({map:glassTex})
+    );
+    glass.position.set(0, 2.15, 0.071);
+    g.add(glass);
+
+    /* 左侧色条 */
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, 3.7, 0.022),
+      new THREE.MeshBasicMaterial({color:new THREE.Color(c.color)})
+    );
+    bar.position.set(-1.36, 2.15, 0.086);
+    g.add(bar);
+
+    /* 底部铭牌 */
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(3.3, 0.07, 0.42),
+      new THREE.MeshStandardMaterial({color:0x0A1424, roughness:.5, metalness:.4})
+    );
+    plinth.position.set(0, 0.035, 0.08);
+    g.add(plinth);
+
+    /* 判定灯：每案最多三点 */
+    c.verdicts.forEach((v, k) => {
+      const lum = new THREE.Mesh(
+        new THREE.SphereGeometry(0.038, 16, 16),
+        new THREE.MeshBasicMaterial({color:new THREE.Color(v[1])})
+      );
+      lum.position.set(-1.13 + k * 0.16, 0.42, 0.09);
+      g.add(lum);
+    });
+
+    /* 地面光斑与倒影 */
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 2.6),
+      new THREE.MeshBasicMaterial({color:new THREE.Color(c.color), transparent:true, opacity:.05, depthWrite:false})
+    );
+    glow.rotation.x = -Math.PI/2;
+    glow.position.set(0, 0.012, 0.6);
+    g.add(glow);
+
+
+    gallery.add(g);
+    g.userData.body = body;
+
+    /* DOM 标签 */
+    const el = document.createElement('div');
+    el.className = 'pl';
+    el.style.setProperty('--accent', c.color);
+    el.innerHTML =
+      `<div class="no">CASE ${c.id} · ${c.code}</div>` +
+      `<div class="tt">${c.title}</div>` +
+      `<div class="ss">${c.sub}</div>` +
+      `<div class="vv">${c.verdicts.map(v=>`<i style="color:${v[1]}">${v[0]}</i>`).join('')}</div>`;
+    labelBox.appendChild(el);
+    g.userData.label = el;
+  });
+
+  const anchorLocal = new THREE.Vector3(0, 2.45, 0.12);
+
+  function resize(){
+    const aspect = innerWidth / innerHeight;
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = aspect;
+    const vFov = 40 * Math.PI / 180;
+    const hFov = 2 * Math.atan(Math.tan(vFov/2) * aspect);
+    camZ = Math.max(14.2, (9.6 / Math.tan(hFov/2)) * 1.0);
+    camera.position.set(0, 5.15, camZ);
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  addEventListener('resize', resize);
+
+  /* ---------- 交互 ---------- */
+  const ray = new THREE.Raycaster();
+  const pointer = new THREE.Vector2(10, 10);
+  let hovered = null;
+  let dragging = false;
+  let dragStart = {x:0, y:0};
+  let dragStartRot = 0;
+  let last = {x:0, y:0};
+  let downAt = 0;
+  let pointerX = 0;
+
+  function setHover(g){
+    if(hovered === g) return;
+    hovered = g;
+    panels.forEach(p => { p.parent.userData.label.classList.toggle('dim', !!g && p.parent !== g); });
+    openHint.classList.toggle('on', !!g);
+    hint.textContent = g ? g.userData.case.open : '拖拽旋转 · 点击卡片进入案例';
+    renderer.domElement.classList.toggle('hovering', !!g);
+  }
+
+  function toScene(e){
+    const r = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  }
+
+  function pick(){
+    ray.setFromCamera(pointer, camera);
+    const hits = ray.intersectObjects(panels, false);
+    return hits.length ? hits[0].object.userData.panel : null;
+  }
+
+  addEventListener('pointermove', e => {
+    toScene(e);
+    pointerX = (e.clientX / innerWidth) * 2 - 1;
+    if(dragging){
+      const dx = e.clientX - dragStart.x;
+      gallery.rotation.y = Math.max(-0.12, Math.min(0.12, dragStartRot + dx * 0.0009));
+    }else{
+      setHover(pick());
+    }
+  });
+
+  addEventListener('pointerdown', e => {
+    dragging = true;
+    downAt = performance.now();
+    dragStart = {x:e.clientX, y:e.clientY};
+    dragStartRot = gallery.rotation.y;
+    last = {x:e.clientX, y:e.clientY};
+    renderer.domElement.classList.add('dragging');
+  });
+
+  addEventListener('pointerup', e => {
+    const moved = Math.hypot(e.clientX - last.x, e.clientY - last.y) > 8;
+    dragging = false;
+    renderer.domElement.classList.remove('dragging');
+    toScene(e);
+    const g = pick();
+    if(g && !moved && performance.now() - downAt < 600){
+      try{ window.top.location.href = g.userData.case.href; }
+      catch(e){ location.href = g.userData.case.href; }
+    }
+  });
+
+  document.addEventListener('pointerleave', () => setHover(null));
+
+  addEventListener('keydown', e => {
+    if(e.key === 'ArrowLeft') gallery.rotation.y = Math.max(-0.12, gallery.rotation.y - 0.04);
+    if(e.key === 'ArrowRight') gallery.rotation.y = Math.min(0.12, gallery.rotation.y + 0.04);
+  });
+
+  /* ---------- 渲染 ---------- */
+  const v3 = new THREE.Vector3();
+  const clock = new THREE.Clock();
+
+  function frame(){
+    const t = clock.getElapsedTime();
+    /* 轻微呼吸与视差，不抢阅读 */
+    if(!dragging){
+      const drift = Math.sin(t * 0.12) * 0.012 + pointerX * 0.02;
+      gallery.rotation.y += (drift - gallery.rotation.y) * 0.03;
+    }
+
+    CASES.forEach((c, i) => {
+      const g = gallery.children[i];
+      const base = 0;
+      const targetZ = g.userData.baseZ + Math.sin(t*0.5 + i*1.1) * 0.012;
+      g.position.z += (targetZ - g.position.z) * 0.08;
+      const s = hovered === g ? 1.02 : 1;
+      g.scale.x += (s - g.scale.x) * 0.08;
+      g.scale.y += (s - g.scale.y) * 0.08;
+      g.scale.z += (s - g.scale.z) * 0.08;
+
+      /* 标签投影到屏幕 */
+      v3.copy(anchorLocal).applyMatrix4(g.matrixWorld).project(camera);
+      const sx = (v3.x * 0.5 + 0.5) * innerWidth;
+      const sy = (-v3.y * 0.5 + 0.5) * innerHeight;
+      const el = g.userData.label;
+      el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+      el.style.visibility = (v3.z > -1 && v3.z < 1) ? 'visible' : 'hidden';
+    });
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  gallery.updateMatrixWorld(true);
+  frame();
+}
+
+setTimeout(() => { if(!document.querySelector('#stage canvas')) showFallback(); }, 2500);
+</script>
+</body>
+</html>

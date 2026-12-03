@@ -121,6 +121,19 @@ li::marker{color:var(--coral)}
 .warn{color:#8A6A2F}
 .v.warn{color:#8A6A2F}
 
+
+/* 案例墙：3D 展台（桌面），移动端回退为行式索引 */
+.cases3d{margin:22px 0 0}
+.cases3d iframe{
+  display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line-2);
+  border-radius:12px;background:#070D18;
+}
+.cases3d-note{
+  margin:10px 0 0;font:11.5px/1.7 var(--mono);color:var(--ink-3);
+  letter-spacing:.03em;max-width:760px;
+}
+.cases-mobile{display:none}
+
 /* 判定块 */
 .cards{display:grid;grid-template-columns:minmax(0,1fr);margin:20px 0 0}
 .card{border-top:1px solid var(--line);padding:26px 0 10px;min-width:0}
@@ -208,6 +221,8 @@ footer{
   h2{font-size:22px;margin-top:56px}
   .hd{flex-direction:column;gap:6px;align-items:flex-start}
   .list a{grid-template-columns:1fr;gap:6px;padding:20px 0}
+  .cases3d{display:none}
+  .cases-mobile{display:block}
   .list .v{text-align:left}
   .quote{font-size:19px}
   td:first-child{width:120px}
